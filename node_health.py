@@ -33,10 +33,10 @@ def read_uptime() -> float:
     return float(Path("/proc/uptime").read_text().split()[0])
 
 
-def read_network_totals() -> tuple[int, int]:
+def parse_network_totals(text: str) -> tuple[int, int]:
     rx = 0
     tx = 0
-    lines = Path("/proc/net/dev").read_text().splitlines()[2:]
+    lines = text.splitlines()[2:]
     for line in lines:
         if ":" not in line:
             continue
@@ -46,6 +46,10 @@ def read_network_totals() -> tuple[int, int]:
             rx += int(fields[0])
             tx += int(fields[8])
     return rx, tx
+
+
+def read_network_totals() -> tuple[int, int]:
+    return parse_network_totals(Path("/proc/net/dev").read_text())
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
