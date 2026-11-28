@@ -28,6 +28,30 @@ class NodeHealthTests(unittest.TestCase):
             with self.subTest(timeout=timeout), self.assertRaisesRegex(ValueError, "timeout"):
                 node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], timeout)
 
+    def test_rpc_quantity_requires_canonical_hex(self):
+        import node_health
+        self.assertEqual(node_health.parse_quantity("0x10", "block"), 16)
+        for value in ("0x", "0x00", "10", "0xgg", 1, None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "quantity"):
+                node_health.parse_quantity(value, "block")
+
+    def test_safe_rpc_endpoint_redacts_path_and_query(self):
+        import node_health
+        self.assertEqual(
+            node_health.safe_rpc_endpoint("https://rpc.example/secret/path?token=abc"),
+            "https://rpc.example/",
+        )
+
+    def test_rpc_health_redacts_endpoint_from_errors(self):
+        from unittest.mock import patch
+        import node_health
+        endpoint = "https://rpc.example/private/path?token=secret"
+        with patch.object(node_health, "rpc_call", side_effect=RuntimeError(endpoint)):
+            result = node_health.rpc_health(endpoint, 2)
+        self.assertFalse(result["healthy"])
+        self.assertNotIn("secret", result["error"])
+        self.assertIn("https://rpc.example/", result["error"])
+
     def test_human_bytes_uses_binary_units(self):
         self.assertEqual(human_bytes(1024), "1.00 KiB")
         self.assertEqual(human_bytes(1024 ** 2), "1.00 MiB")
