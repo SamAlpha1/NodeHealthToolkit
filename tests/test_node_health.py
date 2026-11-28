@@ -128,6 +128,16 @@ class NodeHealthTests(unittest.TestCase):
         sample = "header\nheader\nlo: 1 2\n"
         self.assertEqual(parse_network_totals(sample), (0, 0))
 
+    def test_network_parser_skips_non_numeric_and_negative_counters(self):
+        sample = """header
+header
+eth0: nope 2 0 0 0 0 0 0 200 3
+eth1: 100 2 0 0 0 0 0 0 invalid 3
+eth2: -1 2 0 0 0 0 0 0 200 3
+eth3: 50 2 0 0 0 0 0 0 75 3
+"""
+        self.assertEqual(parse_network_totals(sample), (50, 75))
+
 
 if __name__ == "__main__":
     unittest.main()
