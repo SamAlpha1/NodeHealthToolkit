@@ -54,11 +54,20 @@ def read_network_totals() -> tuple[int, int]:
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
-    parsed_url = parse.urlsplit(url)
-    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+    try:
+        parsed_url = parse.urlsplit(url)
+        hostname = parsed_url.hostname
+        port = parsed_url.port
+    except (TypeError, ValueError) as exc:
+        raise ValueError("RPC URL is malformed") from exc
+    if parsed_url.scheme not in {"http", "https"} or not hostname:
         raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
     if parsed_url.username is not None or parsed_url.password is not None:
         raise ValueError("RPC URL must not embed credentials")
+    if parsed_url.fragment or any(char.isspace() for char in url):
+        raise ValueError("RPC URL must not contain fragments or whitespace")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("RPC URL port must be between 1 and 65535")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
     if not isinstance(method, str) or not method or not isinstance(params, list):
@@ -88,14 +97,14 @@ def parse_quantity(value: Any, field: str) -> int:
 
 
 def safe_rpc_endpoint(url: str) -> str:
-    parsed = parse.urlsplit(url)
-    host = parsed.hostname or "unknown"
+    try:
+        parsed = parse.urlsplit(url)
+        host = parsed.hostname or "unknown"
+        port = parsed.port
+    except (TypeError, ValueError):
+        return "[invalid RPC endpoint]"
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    try:
-        port = parsed.port
-    except ValueError:
-        port = None
     return f"{parsed.scheme}://{host}" + (f":{port}" if port else "") + "/"
 
 
