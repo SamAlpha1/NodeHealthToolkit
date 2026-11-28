@@ -46,8 +46,15 @@ def parse_network_totals(text: str) -> tuple[int, int]:
         _iface, values = line.split(":", 1)
         fields = values.split()
         if len(fields) >= 9:
-            rx += int(fields[0])
-            tx += int(fields[8])
+            try:
+                received = int(fields[0])
+                transmitted = int(fields[8])
+            except ValueError:
+                continue
+            if received < 0 or transmitted < 0:
+                continue
+            rx += received
+            tx += transmitted
     return rx, tx
 
 
