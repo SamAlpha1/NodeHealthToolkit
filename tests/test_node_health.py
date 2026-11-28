@@ -63,7 +63,7 @@ class NodeHealthTests(unittest.TestCase):
         import node_health
         result = node_health.rpc_health("https://[invalid-ipv6/rpc", 2)
         self.assertFalse(result["healthy"])
-        self.assertIn("[invalid RPC endpoint]", result["error"])
+        self.assertEqual(result["error"], "RPC URL is malformed")
         self.assertNotIn("invalid-ipv6", result["error"])
 
     def test_human_bytes_uses_binary_units(self):
