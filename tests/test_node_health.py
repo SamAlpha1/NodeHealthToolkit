@@ -4,6 +4,30 @@ from node_health import human_bytes, parse_network_totals
 
 
 class NodeHealthTests(unittest.TestCase):
+
+    def test_rpc_rejects_invalid_envelope_and_missing_result(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        import node_health
+        for body, message in (
+            ({"jsonrpc": "1.0", "id": 1, "result": "0x1"}, "envelope"),
+            ({"jsonrpc": "2.0", "id": 1}, "missing result"),
+        ):
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(body).encode()
+            with patch.object(node_health.request, "urlopen", return_value=response):
+                with self.subTest(body=body), self.assertRaisesRegex(RuntimeError, message):
+                    node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+    def test_rpc_rejects_unsafe_urls_and_timeouts(self):
+        import node_health
+        for url in ("file:///tmp/rpc", "https://user:secret@rpc.invalid"):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
+                node_health.rpc_call(url, "eth_chainId", [], 2)
+        for timeout in (0, -1, float("nan"), float("inf"), True):
+            with self.subTest(timeout=timeout), self.assertRaisesRegex(ValueError, "timeout"):
+                node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], timeout)
+
     def test_human_bytes_uses_binary_units(self):
         self.assertEqual(human_bytes(1024), "1.00 KiB")
         self.assertEqual(human_bytes(1024 ** 2), "1.00 MiB")
