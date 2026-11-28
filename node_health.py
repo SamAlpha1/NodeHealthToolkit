@@ -79,11 +79,31 @@ def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
     return body["result"]
 
 
+def parse_quantity(value: Any, field: str) -> int:
+    """Parse a canonical JSON-RPC QUANTITY."""
+    import re
+    if not isinstance(value, str) or re.fullmatch(r"0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)", value) is None:
+        raise ValueError(f"{field} must be a valid 0x-prefixed JSON-RPC quantity")
+    return int(value[2:], 16)
+
+
+def safe_rpc_endpoint(url: str) -> str:
+    parsed = parse.urlsplit(url)
+    host = parsed.hostname or "unknown"
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    return f"{parsed.scheme}://{host}" + (f":{port}" if port else "") + "/"
+
+
 def rpc_health(url: str, timeout: float) -> dict[str, Any]:
     started = time.perf_counter()
     try:
-        chain_id = int(rpc_call(url, "eth_chainId", [], timeout), 16)
-        block = int(rpc_call(url, "eth_blockNumber", [], timeout), 16)
+        chain_id = parse_quantity(rpc_call(url, "eth_chainId", [], timeout), "eth_chainId")
+        block = parse_quantity(rpc_call(url, "eth_blockNumber", [], timeout), "eth_blockNumber")
         return {
             "healthy": True,
             "chain_id": chain_id,
@@ -97,7 +117,7 @@ def rpc_health(url: str, timeout: float) -> dict[str, Any]:
             "chain_id": None,
             "block_number": None,
             "latency_ms": round((time.perf_counter() - started) * 1000, 1),
-            "error": str(exc),
+            "error": str(exc).replace(url, safe_rpc_endpoint(url)),
         }
 
 
