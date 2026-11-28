@@ -19,6 +19,32 @@ class NodeHealthTests(unittest.TestCase):
                 with self.subTest(body=body), self.assertRaisesRegex(RuntimeError, message):
                     node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
 
+    def test_rpc_error_output_omits_untrusted_data_and_is_bounded(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        import node_health
+        body = {"jsonrpc": "2.0", "id": 1, "error": {
+            "code": -32000, "message": "provider failed", "data": "sensitive payload"
+        }}
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(body).encode()
+        with patch.object(node_health.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "JSON-RPC error -32000: provider failed") as caught:
+                node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+        self.assertNotIn("sensitive payload", str(caught.exception))
+
+    def test_rpc_error_message_is_truncated(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        import node_health
+        body = {"jsonrpc": "2.0", "id": 1, "error": {"code": -1, "message": "x" * 1000}}
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(body).encode()
+        with patch.object(node_health.request, "urlopen", return_value=response):
+            with self.assertRaises(RuntimeError) as caught:
+                node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+        self.assertLessEqual(len(str(caught.exception).split(": ", 1)[1]), 512)
+
     def test_rpc_rejects_oversized_response(self):
         from unittest.mock import MagicMock, patch
         import node_health
