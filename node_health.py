@@ -90,7 +90,8 @@ def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
         error = body["error"]
         if not isinstance(error, dict) or isinstance(error.get("code"), bool) or not isinstance(error.get("code"), int) or not isinstance(error.get("message"), str):
             raise RuntimeError("Invalid JSON-RPC error object")
-        raise RuntimeError(f"JSON-RPC error: {error}")
+        message = " ".join(error["message"].split())[:512]
+        raise RuntimeError(f"JSON-RPC error {error['code']}: {message}")
     if "result" not in body:
         raise RuntimeError("JSON-RPC response is missing result")
     return body["result"]
