@@ -21,7 +21,14 @@ class NodeHealthTests(unittest.TestCase):
 
     def test_rpc_rejects_unsafe_urls_and_timeouts(self):
         import node_health
-        for url in ("file:///tmp/rpc", "https://user:secret@rpc.invalid"):
+        for url in (
+            "file:///tmp/rpc",
+            "https://user:secret@rpc.invalid",
+            "https://rpc.invalid:99999",
+            "https://rpc.invalid/#fragment",
+            "https://bad host/rpc",
+            "https://[invalid-ipv6/rpc",
+        ):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
                 node_health.rpc_call(url, "eth_chainId", [], 2)
         for timeout in (0, -1, float("nan"), float("inf"), True):
@@ -51,6 +58,13 @@ class NodeHealthTests(unittest.TestCase):
         self.assertFalse(result["healthy"])
         self.assertNotIn("secret", result["error"])
         self.assertIn("https://rpc.example/", result["error"])
+
+    def test_rpc_health_handles_malformed_ipv6_without_raising(self):
+        import node_health
+        result = node_health.rpc_health("https://[invalid-ipv6/rpc", 2)
+        self.assertFalse(result["healthy"])
+        self.assertIn("[invalid RPC endpoint]", result["error"])
+        self.assertNotIn("invalid-ipv6", result["error"])
 
     def test_human_bytes_uses_binary_units(self):
         self.assertEqual(human_bytes(1024), "1.00 KiB")
