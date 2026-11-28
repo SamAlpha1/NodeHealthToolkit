@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import time
 from pathlib import Path
 from typing import Any
-from urllib import request
+from urllib import parse, request
 
 
 def read_meminfo() -> dict[str, int]:
@@ -53,13 +54,29 @@ def read_network_totals() -> tuple[int, int]:
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
+    parsed_url = parse.urlsplit(url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+        raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
+    if parsed_url.username is not None or parsed_url.password is not None:
+        raise ValueError("RPC URL must not embed credentials")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be a finite positive number")
+    if not isinstance(method, str) or not method or not isinstance(params, list):
+        raise ValueError("JSON-RPC method and params are invalid")
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "NodeHealthToolkit/1.0"})
     with request.urlopen(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode())
-    if "error" in body:
-        raise RuntimeError(body["error"])
-    return body.get("result")
+    if not isinstance(body, dict) or body.get("jsonrpc") != "2.0" or type(body.get("id")) is not int or body.get("id") != 1:
+        raise RuntimeError("Invalid JSON-RPC response envelope")
+    if body.get("error") is not None:
+        error = body["error"]
+        if not isinstance(error, dict) or isinstance(error.get("code"), bool) or not isinstance(error.get("code"), int) or not isinstance(error.get("message"), str):
+            raise RuntimeError("Invalid JSON-RPC error object")
+        raise RuntimeError(f"JSON-RPC error: {error}")
+    if "result" not in body:
+        raise RuntimeError("JSON-RPC response is missing result")
+    return body["result"]
 
 
 def rpc_health(url: str, timeout: float) -> dict[str, Any]:
@@ -105,6 +122,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.rpc and (isinstance(args.timeout, bool) or not math.isfinite(args.timeout) or args.timeout <= 0):
+        raise SystemExit("--timeout must be a finite number greater than zero.")
     if os.name != "posix" or not Path("/proc/meminfo").exists():
         raise SystemExit("NodeHealthToolkit currently targets Linux systems with /proc.")
 
