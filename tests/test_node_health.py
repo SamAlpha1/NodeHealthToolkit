@@ -19,6 +19,25 @@ class NodeHealthTests(unittest.TestCase):
                 with self.subTest(body=body), self.assertRaisesRegex(RuntimeError, message):
                     node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
 
+    def test_rpc_rejects_oversized_response(self):
+        from unittest.mock import MagicMock, patch
+        import node_health
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"x" * (node_health.MAX_RESPONSE_BYTES + 1)
+        with patch.object(node_health.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "1 MiB safety limit"):
+                node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+    def test_rpc_reports_invalid_json_and_encoding(self):
+        from unittest.mock import MagicMock, patch
+        import node_health
+        for raw in (b"not-json", b"\\xff"):
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = raw
+            with patch.object(node_health.request, "urlopen", return_value=response):
+                with self.subTest(raw=raw), self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                    node_health.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
     def test_rpc_rejects_unsafe_urls_and_timeouts(self):
         import node_health
         for url in (
